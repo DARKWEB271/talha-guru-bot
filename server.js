@@ -1,6 +1,6 @@
 const { Telegraf } = require('telegraf');
 const axios = require('axios');
-const express = require('express'); // Port fix karne ke liye express import kiya
+const express = require('express');
 
 // Tokens aur Config
 const BOT_TOKEN = '8853893357:AAGxp9mEj1pNuzxjgB6rlA1SgAK-BSkUl1E';
@@ -19,8 +19,8 @@ bot.start((ctx) => {
 
     ctx.replyWithMarkdownV2(
         `⚡ *TALHA x GURU NETLIFY BUILDER* ⚡\n\n` +
-        `Welcome\! Main aap ki website ko instantly *Netlify* par deploy kar sakta hoon\.\n\n` +
-        `Shuru karne ke liye niche click karen\!\👇`,
+        `Welcome\\! Main aap ki website ko instantly *Netlify* par deploy kar sakta hoon\\.\n\n` +
+        `Shuru karne ke liye niche click karen\\!\\👇`,
         {
             reply_markup: {
                 inline_keyboard: [
@@ -37,6 +37,7 @@ bot.start((ctx) => {
 
 bot.action('start_build', (ctx) => {
     const chatId = ctx.chat.id;
+    if (!userStates[chatId]) userStates[chatId] = {};
     userStates[chatId].step = 'get_name';
     ctx.reply("Great! Sab se pehle apna Name send karen:");
 });
@@ -65,7 +66,7 @@ bot.on('text', async (ctx) => {
 
         if (liveUrl) {
             ctx.replyWithMarkdownV2(
-                `🔥 *BOOM\! Your Netlify Site is Live\!* 🔥\n\n` +
+                `🔥 *BOOM\\! Your Netlify Site is Live\\!* 🔥\n\n` +
                 `🔗 *Link:* ${liveUrl.replace(/\./g, '\\.')}`,
                 {
                     reply_markup: {
@@ -133,7 +134,6 @@ function generateHTML(name, bio) {
                 -webkit-background-clip: text;
                 -webkit-text-fill-color: transparent;
             }
-            /* Glowing Audio Controls */
             .music-btn {
                 margin-top: 15px;
                 background: transparent;
@@ -162,14 +162,11 @@ function generateHTML(name, bio) {
         <div class="card">
             <h1>${name}</h1>
             <p>${bio}</p>
-            
             <button class="music-btn" id="audio-toggle" onclick="toggleMusic()">🔊 Play Audio</button>
-            
             <div class="brand">TALHA x GURU BUILDER</div>
         </div>
 
         <script>
-            // Screen par pehli baar kahin bhi click hotay hi music baj uthega
             window.addEventListener('click', () => {
                 const audio = document.getElementById('bg-music');
                 if (audio.paused) {
@@ -177,68 +174,3 @@ function generateHTML(name, bio) {
                     document.getElementById('audio-toggle').innerText = "⏸️ Pause Audio";
                 }
             }, { once: true });
-
-            function toggleMusic() {
-                const audio = document.getElementById('bg-music');
-                const btn = document.getElementById('audio-toggle');
-                if (audio.paused) {
-                    audio.play();
-                    btn.innerText = "⏸️ Pause Audio";
-                } else {
-                    audio.pause();
-                    btn.innerText = "🔊 Play Audio";
-                }
-            }
-        </script>
-    </body>
-    </html>`;
-}
-
-// Netlify Direct Deployment Logic
-async function deployToNetlify(username, htmlContent) {
-    try {
-        const cleanName = username.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const siteName = `tg-guru-${cleanName}-${Math.floor(Math.random() * 10000)}`;
-
-        // 1. Create a new site on Netlify
-        const createSiteRes = await axios.post('https://api.netlify.com/api/v1/sites', {
-            name: siteName
-        }, {
-            headers: { 'Authorization': `Bearer ${NETLIFY_TOKEN}` }
-        });
-
-        const siteId = createSiteRes.data.id;
-        const deployUrl = createSiteRes.data.ssl_url || createSiteRes.data.url;
-
-        // 2. Deploy index.html to the created site
-        await axios.post(`https://api.netlify.com/api/v1/sites/${siteId}/deploys`,  
-            {
-                files: {
-                    "index.html": Buffer.from(htmlContent).toString('base64') 
-                }
-            }, 
-            {
-                headers: { 
-                    'Authorization': `Bearer ${NETLIFY_TOKEN}`,
-                    'Content-Type': 'application/json'
-                }
-            }
-        );
-
-        return deployUrl;
-    } catch (error) {
-        console.error("Netlify Deploy Error:", error.response ? error.response.data : error.message);
-        return null;
-    }
-}
-
-// Dummy server endpoint Render ke status checks ko satisfy karne ke liye
-app.get('/', (req, res) => {
-    res.send('<h1>TALHA x GURU Web Builder Platform is active and binding successfully!</h1>');
-});
-
-// Server binding logic aur bot execution initialization
-app.listen(PORT, () => {
-    console.log(`Express engine successfully bound to port ${PORT}`);
-    bot.launch().then(() => console.log("TALHA x GURU Netlify Bot is Online! 🚀"));
-});
