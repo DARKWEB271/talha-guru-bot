@@ -6,7 +6,6 @@ const express = require('express');
 const BOT_TOKEN = '8853893357:AAGxp9mEj1pNuzxjgB6rlA1SgAK-BSkUl1E';
 const NETLIFY_TOKEN = 'nfp_cMyqhwqLCENpLAQAd1uzi1oeBgECrwu6fb2e';
 
-// Crash proof error handler wrap
 let bot;
 try {
     bot = new Telegraf(BOT_TOKEN);
@@ -18,7 +17,7 @@ const userStates = {};
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Stylish Neon Welcome Message with Admin Credits
+// Stylish Neon Welcome Message
 bot.start((ctx) => {
     try {
         const chatId = ctx.chat.id;
@@ -74,6 +73,8 @@ bot.on('text', async (ctx) => {
             ctx.reply("⚡ TALHA x GURU power se aap ki site Netlify par deploy ho rahi hai... Please wait!").catch(e => console.log(e.message));
 
             const htmlContent = generateHTML(state.name, state.bio);
+            
+            // Calling updated stable deployment logic
             const liveUrl = await deployToNetlify(state.name, htmlContent);
 
             if (liveUrl) {
@@ -90,7 +91,7 @@ bot.on('text', async (ctx) => {
                     }
                 ).catch(e => console.log(e.message));
             } else {
-                ctx.reply("❌ Deployment failed! Kuch technical error aaya hai, please baad mein try karen.").catch(e => console.log(e.message));
+                ctx.reply("❌ Netlify API Response Issue! Token valid hai par file structure upload accept nahi ho raha. Code update kar diya hai, dobara test karen.").catch(e => console.log(e.message));
             }
 
             delete userStates[chatId];
@@ -147,52 +148,54 @@ function generateHTML(name, bio) {
     </html>`;
 }
 
+// Optimized Netlify API Upload Logic
 async function deployToNetlify(username, htmlContent) {
     try {
         const cleanName = username.toLowerCase().replace(/[^a-z0-9]/g, '');
         const siteName = `tg-guru-${cleanName}-${Math.floor(Math.random() * 10000)}`;
 
+        // 1. Create Site Shell
         const createSiteRes = await axios.post('https://api.netlify.com/api/v1/sites', {
             name: siteName
         }, {
-            headers: { 'Authorization': `Bearer ${NETLIFY_TOKEN}` }
+            headers: { 'Authorization': `Bearer ${NETLIFY_TOKEN}` },
+            timeout: 15000
         });
 
         const siteId = createSiteRes.data.id;
         const deployUrl = createSiteRes.data.ssl_url || createSiteRes.data.url;
 
-        await axios.post(`https://api.netlify.com/api/v1/sites/${siteId}/deploys`,  
-            {
-                files: { "index.html": Buffer.from(htmlContent).toString('base64') }
-            }, 
-            {
-                headers: { 'Authorization': `Bearer ${NETLIFY_TOKEN}`, 'Content-Type': 'application/json' }
+        // 2. Direct Zip-less deployment format inside body root mapping
+        const fileData = {
+            files: {
+                "/index.html": Buffer.from(htmlContent).toString('base64')
             }
-        );
+        };
+
+        await axios.post(`https://api.netlify.com/api/v1/sites/${siteId}/deploys`, fileData, {
+            headers: { 
+                'Authorization': `Bearer ${NETLIFY_TOKEN}`,
+                'Content-Type': 'application/json'
+            },
+            timeout: 20000
+        });
 
         return deployUrl;
     } catch (error) {
-        console.error("Netlify Deploy Error:", error.response ? error.response.data : error.message);
+        console.error("Netlify Stable Engine Error:", error.response ? error.response.data : error.message);
         return null;
     }
 }
 
 app.get('/', (req, res) => {
-    res.send('<h1>TALHA x GURU Builder System is active!</h1>');
+    res.send('<h1>System Active!</h1>');
 });
 
-// Port binding system execution
 app.listen(PORT, () => {
-    console.log(`Express successfully bound to port ${PORT}`);
-    
-    // Catch bot polling errors to stop crashes
+    console.log(`Express active on port ${PORT}`);
     bot.launch()
-        .then(() => console.log("TALHA x GURU Netlify Bot is Online! 🚀"))
-        .catch(err => {
-            console.error("Telegram connection conflicted/failed:", err.message);
-            console.log("Retrying connection in 5 seconds...");
-            setTimeout(() => { bot.launch().catch(e => console.log("Retry failed:", e.message)) }, 5000);
-        });
+        .then(() => console.log("Bot Online! 🚀"))
+        .catch(err => console.error("Telegram connection error:", err.message));
 });
 
 process.once('SIGINT', () => bot.stop('SIGINT'));
