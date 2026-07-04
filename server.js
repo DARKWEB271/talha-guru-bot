@@ -1,5 +1,6 @@
 const { Telegraf } = require('telegraf');
 const axios = require('axios');
+const express = require('express'); // Port fix karne ke liye express import kiya
 
 // Tokens aur Config
 const BOT_TOKEN = '8853893357:AAGxp9mEj1pNuzxjgB6rlA1SgAK-BSkUl1E';
@@ -7,6 +8,9 @@ const NETLIFY_TOKEN = 'nfp_cMyqhwqLCENpLAQAd1uzi1oeBgECrwu6fb2e';
 
 const bot = new Telegraf(BOT_TOKEN);
 const userStates = {};
+
+const app = express();
+const PORT = process.env.PORT || 3000;
 
 // Stylish Neon Welcome Message with Admin Credits
 bot.start((ctx) => {
@@ -53,7 +57,7 @@ bot.on('text', async (ctx) => {
         
         ctx.reply("⚡ TALHA x GURU power se aap ki site Netlify par deploy ho rahi hai... Please wait!");
 
-        // HTML code generation with beautiful neon look
+        // HTML code generation with beautiful neon look & background music
         const htmlContent = generateHTML(state.name, state.bio);
 
         // Netlify standard API deployment
@@ -80,7 +84,7 @@ bot.on('text', async (ctx) => {
     }
 });
 
-// Beautiful Rainbow/Neon UI Custom Style
+// Beautiful Rainbow/Neon UI Custom Style with Autoplay-Bypass Background Music
 function generateHTML(name, bio) {
     return `
     <!DOCTYPE html>
@@ -88,7 +92,7 @@ function generateHTML(name, bio) {
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>\${name} | Powered by TALHA x GURU</title>
+        <title>${name} | Powered by TALHA x GURU</title>
         <style>
             body {
                 background: #050508;
@@ -99,6 +103,7 @@ function generateHTML(name, bio) {
                 align-items: center;
                 height: 100vh;
                 margin: 0;
+                position: relative;
             }
             .card {
                 background: #0b0c10;
@@ -108,6 +113,7 @@ function generateHTML(name, bio) {
                 padding: 40px;
                 text-align: center;
                 max-width: 350px;
+                z-index: 2;
             }
             h1 {
                 color: #ff007f;
@@ -127,14 +133,63 @@ function generateHTML(name, bio) {
                 -webkit-background-clip: text;
                 -webkit-text-fill-color: transparent;
             }
+            /* Glowing Audio Controls */
+            .music-btn {
+                margin-top: 15px;
+                background: transparent;
+                border: 2px solid #ff007f;
+                color: #ff007f;
+                padding: 8px 15px;
+                border-radius: 5px;
+                cursor: pointer;
+                font-weight: bold;
+                box-shadow: 0 0 10px #ff007f;
+                transition: 0.3s;
+            }
+            .music-btn:hover {
+                background: #ff007f;
+                color: #fff;
+                box-shadow: 0 0 20px #ff007f;
+            }
         </style>
     </head>
     <body>
+
+        <audio id="bg-music" loop>
+            <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mp3">
+        </audio>
+
         <div class="card">
-            <h1>\${name}</h1>
-            <p>\${bio}</p>
+            <h1>${name}</h1>
+            <p>${bio}</p>
+            
+            <button class="music-btn" id="audio-toggle" onclick="toggleMusic()">🔊 Play Audio</button>
+            
             <div class="brand">TALHA x GURU BUILDER</div>
         </div>
+
+        <script>
+            // Screen par pehli baar kahin bhi click hotay hi music baj uthega
+            window.addEventListener('click', () => {
+                const audio = document.getElementById('bg-music');
+                if (audio.paused) {
+                    audio.play().catch(e => console.log("Audio presentation initialized."));
+                    document.getElementById('audio-toggle').innerText = "⏸️ Pause Audio";
+                }
+            }, { once: true });
+
+            function toggleMusic() {
+                const audio = document.getElementById('bg-music');
+                const btn = document.getElementById('audio-toggle');
+                if (audio.paused) {
+                    audio.play();
+                    btn.innerText = "⏸️ Pause Audio";
+                } else {
+                    audio.pause();
+                    btn.innerText = "🔊 Play Audio";
+                }
+            }
+        </script>
     </body>
     </html>`;
 }
@@ -143,20 +198,20 @@ function generateHTML(name, bio) {
 async function deployToNetlify(username, htmlContent) {
     try {
         const cleanName = username.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const siteName = `tg-guru-\${cleanName}-\${Math.floor(Math.random() * 10000)}`;
+        const siteName = `tg-guru-${cleanName}-${Math.floor(Math.random() * 10000)}`;
 
         // 1. Create a new site on Netlify
         const createSiteRes = await axios.post('https://api.netlify.com/api/v1/sites', {
             name: siteName
         }, {
-            headers: { 'Authorization': `Bearer \${NETLIFY_TOKEN}` }
+            headers: { 'Authorization': `Bearer ${NETLIFY_TOKEN}` }
         });
 
         const siteId = createSiteRes.data.id;
         const deployUrl = createSiteRes.data.ssl_url || createSiteRes.data.url;
 
         // 2. Deploy index.html to the created site
-        await axios.post(`https://api.netlify.com/api/v1/sites/\${siteId}/deploys`,  
+        await axios.post(`https://api.netlify.com/api/v1/sites/${siteId}/deploys`,  
             {
                 files: {
                     "index.html": Buffer.from(htmlContent).toString('base64') 
@@ -164,7 +219,7 @@ async function deployToNetlify(username, htmlContent) {
             }, 
             {
                 headers: { 
-                    'Authorization': `Bearer \${NETLIFY_TOKEN}`,
+                    'Authorization': `Bearer ${NETLIFY_TOKEN}`,
                     'Content-Type': 'application/json'
                 }
             }
@@ -177,4 +232,13 @@ async function deployToNetlify(username, htmlContent) {
     }
 }
 
-bot.launch().then(() => console.log("TALHA x GURU Netlify Bot is Online! 🚀"));
+// Dummy server endpoint Render ke status checks ko satisfy karne ke liye
+app.get('/', (req, res) => {
+    res.send('<h1>TALHA x GURU Web Builder Platform is active and binding successfully!</h1>');
+});
+
+// Server binding logic aur bot execution initialization
+app.listen(PORT, () => {
+    console.log(`Express engine successfully bound to port ${PORT}`);
+    bot.launch().then(() => console.log("TALHA x GURU Netlify Bot is Online! 🚀"));
+});
