@@ -1,6 +1,7 @@
-const { Telegraf } = require('telegraf');
+const  { Telegraf } = require('telegraf');
 const axios = require('axios');
 const express = require('express');
+const archiver = require('archiver');
 
 // Tokens aur Config
 const BOT_TOKEN = '8853893357:AAGxp9mEj1pNuzxjgB6rlA1SgAK-BSkUl1E';
@@ -17,16 +18,16 @@ const userStates = {};
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Stylish Neon Welcome Message
+// Welcome Message
 bot.start((ctx) => {
     try {
         const chatId = ctx.chat.id;
         userStates[chatId] = {}; 
 
-        ctx.replyWithMarkdownV2(
-            `⚡ *TALHA x GURU NETLIFY BUILDER* ⚡\n\n` +
-            `Welcome\\! Main aap ki website ko instantly *Netlify* par deploy kar sakta hoon\\.\n\n` +
-            `Shuru karne ke liye niche click karen\\!\\👇`,
+        ctx.replyWithHTML(
+            `⚡ <b>TALHA x GURU NETLIFY BUILDER</b> ⚡\n\n` +
+            `Welcome! Main aap ki website ko instantly <b>Netlify</b> par deploy kar sakta hoon.\n\n` +
+            `Shuru karne ke liye niche click karen! 👇`,
             {
                 reply_markup: {
                     inline_keyboard: [
@@ -74,24 +75,25 @@ bot.on('text', async (ctx) => {
 
             const htmlContent = generateHTML(state.name, state.bio);
             
-            // Calling updated stable deployment logic
-            const liveUrl = await deployToNetlify(state.name, htmlContent);
+            // Yahan hum result check karenge
+            const result = await deployToNetlifyZip(state.name, htmlContent);
 
-            if (liveUrl) {
-                ctx.replyWithMarkdownV2(
-                    `🔥 *BOOM\\! Your Netlify Site is Live\\!* 🔥\n\n` +
-                    `🔗 *Link:* ${liveUrl.replace(/\./g, '\\.')}`,
+            if (result.success) {
+                ctx.replyWithHTML(
+                    `🔥 <b>BOOM! Your Netlify Site is Live!</b> 🔥\n\n` +
+                    `🔗 <b>Link:</b> ${result.url}`,
                     {
                         reply_markup: {
                             inline_keyboard: [
-                                [{ text: "🌐 Open Website", url: liveUrl }],
+                                [{ text: "🌐 Open Website", url: result.url }],
                                 [{ text: "💬 Contact Support", url: "https://t.me/itx_GuRu410" }]
                             ]
                         }
                     }
                 ).catch(e => console.log(e.message));
             } else {
-                ctx.reply("❌ Netlify API Response Issue! Token valid hai par file structure upload accept nahi ho raha. Code update kar diya hai, dobara test karen.").catch(e => console.log(e.message));
+                // Agar fail hua to chat mein exact error dikhayega
+                ctx.reply(`❌ Deployment Failed!\nℹ️ Reason: ${result.error}`).catch(e => console.log(e.message));
             }
 
             delete userStates[chatId];
@@ -148,43 +150,60 @@ function generateHTML(name, bio) {
     </html>`;
 }
 
-// Optimized Netlify API Upload Logic
-async function deployToNetlify(username, htmlContent) {
-    try {
-        const cleanName = username.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const siteName = `tg-guru-${cleanName}-${Math.floor(Math.random() * 10000)}`;
+async function deployToNetlifyZip(username, htmlContent) {
+    return new Promise(async (resolve) => {
+        try {
+            const cleanName = username.toLowerCase().replace(/[^a-z0-9]/g, '');
+            const siteName = `tg-guru-${cleanName}-${Math.floor(Math.random() * 10000)}`;
 
-        // 1. Create Site Shell
-        const createSiteRes = await axios.post('https://api.netlify.com/api/v1/sites', {
-            name: siteName
-        }, {
-            headers: { 'Authorization': `Bearer ${NETLIFY_TOKEN}` },
-            timeout: 15000
-        });
+            // 1. Site Creation Request
+            const createSiteRes = await axios.post('https://api.netlify.com/api/v1/sites', {
+                name: siteName
+            }, {
+                headers: { 'Authorization': `Bearer ${NETLIFY_TOKEN}` },
+                timeout: 10000 // 10 seconds timeout
+            });
 
-        const siteId = createSiteRes.data.id;
-        const deployUrl = createSiteRes.data.ssl_url || createSiteRes.data.url;
+            const siteId = createSiteRes.data.id;
+            const deployUrl = createSiteRes.data.ssl_url || createSiteRes.data.url;
 
-        // 2. Direct Zip-less deployment format inside body root mapping
-        const fileData = {
-            files: {
-                "/index.html": Buffer.from(htmlContent).toString('base64')
-            }
-        };
+            // 2. Zip Creation
+            const archive = archiver('zip', { zlib: { level: 9 } });
+            const buffers = [];
 
-        await axios.post(`https://api.netlify.com/api/v1/sites/${siteId}/deploys`, fileData, {
-            headers: { 
-                'Authorization': `Bearer ${NETLIFY_TOKEN}`,
-                'Content-Type': 'application/json'
-            },
-            timeout: 20000
-        });
+            archive.on('data', (data) => buffers.push(data));
+            archive.on('end', async () => {
+                try {
+                    const zipBuffer = Buffer.concat(buffers);
+                    
+                    // 3. Deploy Zip File Request
+                    await axios.post(`https://api.netlify.com/api/v1/sites/${siteId}/deploys`, zipBuffer, {
+                        headers: {
+                            'Authorization': `Bearer ${NETLIFY_TOKEN}`,
+                            'Content-Type': 'application/zip'
+                        },
+                        timeout: 15000 // 15 seconds timeout
+                    });
 
-        return deployUrl;
-    } catch (error) {
-        console.error("Netlify Stable Engine Error:", error.response ? error.response.data : error.message);
-        return null;
-    }
+                    resolve({ success: true, url: deployUrl });
+                } catch (err) {
+                    const errMsg = err.response ? `Deploy HTTP ${err.response.status}: ${JSON.stringify(err.response.data)}` : err.message;
+                    resolve({ success: false, error: errMsg });
+                }
+            });
+
+            archive.on('error', (err) => {
+                resolve({ success: false, error: `Archiver Error: ${err.message}` });
+            });
+
+            archive.append(htmlContent, { name: 'index.html' });
+            archive.finalize();
+
+        } catch (error) {
+            const errMsg = error.response ? `Site Creation HTTP ${error.response.status}: ${JSON.stringify(error.response.data)}` : error.message;
+            resolve({ success: false, error: errMsg });
+        }
+    });
 }
 
 app.get('/', (req, res) => {
